@@ -1,5 +1,8 @@
 from lib.types import BatchAction, RuleResult, RuleSpec
 
+# Thứ hạng action của lô, từ nhẹ đến nặng.
+_ACTION_RANK: dict[str, int] = {"PASS": 0, "WARN": 1, "QUARANTINE": 2, "HOLD": 3}
+
 
 def summarize_rule(rule: RuleSpec, eligible_count: int, bad_ids: list[str]) -> RuleResult:
     """Nhận đặc tả rule, số đơn vị đủ điều kiện và danh sách ID lỗi có thể lặp.
@@ -9,7 +12,25 @@ def summarize_rule(rule: RuleSpec, eligible_count: int, bad_ids: list[str]) -> R
 
     Khi bị kẹt, xem docs/PSEUDOCODE.md và Ch2 s9–s19 và Ch3 s20–s31.
     """
-    raise NotImplementedError("TODO CP1: summarize_rule")
+    unique_bad = sorted(set(bad_ids))
+    bad = len(unique_bad)
+    if eligible_count < 0 or bad > eligible_count:
+        raise ValueError(
+            f"{rule.rule_id}: {bad} đơn vị lỗi vượt mẫu số {eligible_count}")
+
+    # Mẫu số rỗng: không đo được, không được coi là PASS.
+    if eligible_count == 0:
+        action = "WARN" if rule.severity == "WARN" else "HOLD"
+        return RuleResult(rule.rule_id, 0, unique_bad, None, "NO_DATA", rule.severity, action)
+
+    good = eligible_count - bad
+    pass_rate = good / eligible_count
+    # So tại biên bằng nhân chéo số nguyên, tránh sai số dấu phẩy động.
+    passed = good * 100 >= rule.threshold * eligible_count
+    outcome = "PASS" if passed else "FAIL"
+    action = "PASS" if passed else rule.action
+    return RuleResult(rule.rule_id, eligible_count, unique_bad, pass_rate, outcome,
+                      rule.severity, action)
 
 
 def decide_action(results: list[RuleResult]) -> BatchAction:
@@ -20,4 +41,8 @@ def decide_action(results: list[RuleResult]) -> BatchAction:
 
     Khi bị kẹt, xem docs/PSEUDOCODE.md và Ch2 s9–s19 và Ch3 s20–s31.
     """
-    raise NotImplementedError("TODO CP1: decide_action")
+    worst = "PASS"
+    for result in results:
+        if _ACTION_RANK[result.action] > _ACTION_RANK[worst]:
+            worst = result.action
+    return worst
